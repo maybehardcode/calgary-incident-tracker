@@ -10,15 +10,21 @@ export async function PATCH(
   const { status } = body;
   const now = new Date().toISOString();
   
-  console.log('Updating incident:', id, 'to status:', status); // Debug log
+  // Get old status for activity log
+  const incident = db.prepare('SELECT status FROM incidents WHERE id = ?').get(id) as any;
   
-  const result = db.prepare(`
+  // Update incident
+  db.prepare(`
     UPDATE incidents 
     SET status = ?, updated_at = ?, resolved_at = ?
     WHERE id = ?
   `).run(status, now, status === 'resolved' ? now : null, id);
   
-  console.log('Update result:', result); // Debug log
+  // Log the activity
+  db.prepare(`
+    INSERT INTO activity_log (incident_id, action, details, created_at)
+    VALUES (?, ?, ?, ?)
+  `).run(id, 'status_changed', `Changed from ${incident.status} to ${status}`, now);
   
   return NextResponse.json({ success: true });
 }
